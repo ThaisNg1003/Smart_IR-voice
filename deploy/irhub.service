@@ -1,0 +1,23 @@
+# Chạy bộ trung tâm tự động khi Raspberry Pi khởi động.
+# sudo cp deploy/irhub.service /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable --now irhub
+# Xem log: journalctl -u irhub -f
+# Tài khoản trên Pi là "ir", mã nguồn ở /home/ir/ir-control. Khác thì sửa User và 3 đường dẫn bên dưới.
+
+[Unit]
+Description=Bo trung tam dieu khien IR
+After=network-online.target mosquitto.service
+Wants=network-online.target mosquitto.service
+
+[Service]
+User=ir
+# Nhóm video được đọc/ghi /dev/lirc* (tài khoản tạo bằng Raspberry Pi Imager đã có sẵn nhóm này)
+SupplementaryGroups=video
+WorkingDirectory=/home/ir/ir-control/backend
+Environment=IRHUB_SIMULATE=0
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/home/ir/ir-control/backend/.venv/bin/python app.py
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

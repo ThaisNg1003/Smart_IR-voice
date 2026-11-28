@@ -1,0 +1,50 @@
+text,expect
+mở máy lạnh giùm cái,ac power on
+bật ngay điều hòa cho mát,ac power on
+tắt giùm em con máy lạnh,ac power off
+điều hòa off,ac power off
+ngắt điện máy chiếu,projector power off
+lên mười chín độ đi máy lạnh,ac temp 19
+cho điều hòa về hai chục độ,ac temp 20
+máy lạnh 30 độ nhé,ac temp 30
+giảm thêm hai độ điều hòa,ac temp -2
+điều hòa rét quá,ac temp +1
+hơi nóng giảm nhiệt độ đi,ac temp -1
+điều hòa thổi vừa thôi,ac fan 2
+gió máy lạnh số 3,ac fan 3
+máy lạnh khử ẩm,ac mode dry
+tivi bé tiếng quá,tv volume +3
+bớt ồn cái tivi,tv volume -3
+câm cái tivi đi,tv mute True
+chuyển qua kênh bảy,tv channel 7
+tivi lùi một kênh,tv channel -1
+chọn hdmi một cho máy chiếu,projector input HDMI 1
+nửa giờ nữa cho máy lạnh nghỉ,ac timer off 30
+hai tiếng sau tắt tivi,tv timer off 120
+gỡ hẹn giờ máy lạnh,cancel
+máy lạnh còn chạy không,status
+điều hòa mở chưa vậy,status
+có nên bật điều hòa không,status
+nhiệt độ máy lạnh bao nhiêu,status
+chớ tắt máy lạnh,none
+không nên bật điều hòa,none
+con mèo làm tắt điều hòa rồi,none
+bật điều hòa nhà hàng xóm bên cạnh,none
+thợ bảo tắt điều hòa để vệ sinh lưới lọc,none
+điều hòa kêu to quá,none
+điều hòa chảy nước,none
+tắt màn hình led điều hòa,none
+bật ion điều hòa,none
+tắt tiếng bíp điều hòa,none
+khóa trẻ em điều hòa,none
+bật điều hòa phòng tắm,none
+tắt điều hòa lúc nửa đêm,none
+chút nữa hãy bật điều hòa,none
+bật điều hòa khi nào 35 độ,none
+bài hát máy lạnh,none
+phim bật đèn lên,none
+hai cộng ba bằng mấy,none
+một,none
+điều hòa,none
+tắt,none
+bật,none

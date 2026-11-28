@@ -1,0 +1,134 @@
+text,expect
+bật điều hòa,ac power on
+tắt máy lạnh đi,ac power off
+bật hộ mình cái máy lạnh với,ac power on
+bạn ơi tắt giúp điều hòa,ac power off
+cho máy lạnh nghỉ,ac power off
+bat dieu hoa,ac power on
+tat may lanh,ac power off
+bật đh,ac power on
+bật tất cả điều hòa,ac power on
+bat tat ca dieu hoa,ac power on
+tắt hết điều hòa,ac power off
+bật tivi được không,tv power on
+mở ti vi lên,tv power on
+tắt máy chiếu phòng khách,projector power off
+điều hòa hai lăm độ,ac temp 25
+điều hòa hai mươi sáu độ,ac temp 26
+máy lạnh hai sáu độ,ac temp 26
+đặt điều hòa mười tám độ c,ac temp 18
+dieu hoa 24 do,ac temp 24
+bật điều hòa 22°,ac temp 22
+giảm điều hòa xuống 20 độ,ac temp 20
+tăng điều hòa lên 3 độ,ac temp +3
+tăng điều hòa lên 25 độ,ac temp 25
+hạ nhiệt độ một độ,ac temp -1
+lạnh hơn một chút,ac temp -1
+mát hơn đi,ac temp -1
+điều hòa nóng quá,ac temp -1
+phòng khách lạnh quá,ac temp +1
+ấm hơn chút nữa,ac temp +1
+chỉnh 27 độ,ac temp 27
+điều hòa chế độ hút ẩm,ac mode dry
+chuyển máy lạnh sang chế độ sưởi,ac mode heat
+điều hòa chế độ làm mát,ac mode cool
+điều hòa gió mạnh,ac fan 3
+cho gió máy lạnh nhẹ thôi,ac fan 1
+quạt điều hòa để tự động,ac fan auto
+gió điều hòa mức vừa,ac fan 2
+đảo gió điều hòa,ac key swing
+tắt đảo gió điều hòa,ac key swing
+xoay gió máy lạnh,ac key swing
+tăng âm lượng tivi,tv volume +3
+giảm âm lượng tivi hai nấc,tv volume -2
+tivi to quá,tv volume -3
+âm lượng tivi hai mươi,tv volume 20
+tắt tiếng tivi,tv mute True
+mở lại tiếng tivi,tv mute False
+kênh tiếp theo,tv channel +1
+chuyển kênh mười hai,tv channel 12
+tivi kênh một trăm linh năm,tv channel 105
+tăng kênh tivi,tv channel +1
+chuyển tivi sang hdmi hai,tv input HDMI 2
+máy chiếu chuyển sang vga,projector input VGA
+bấm nút ok trên tivi,tv key ok
+đóng băng hình máy chiếu,projector freeze True
+bỏ đóng băng hình máy chiếu,projector freeze False
+tắt hình máy chiếu nhưng đừng tắt máy,projector blank True
+hiện lại hình máy chiếu,projector blank False
+tắt điều hòa sau nửa tiếng,ac timer off 30
+một tiếng rưỡi nữa tắt máy lạnh,ac timer off 90
+bật điều hòa sau hai mươi phút,ac timer on 20
+tat dieu hoa sau 30 phut,ac timer off 30
+hẹn giờ ngủ tivi 45 phút,tv timer off 45
+hủy hẹn giờ điều hòa,cancel
+đừng hẹn giờ điều hòa nữa,cancel
+không cần tự động tắt điều hòa nữa,cancel
+tắt timer máy lạnh,cancel
+điều hòa tắt chưa,status
+máy lạnh bật chưa,status
+điều hòa có bật không,status
+điều hòa đang để bao nhiêu độ,status
+dieu hoa tat chua,status
+kiểm tra điều hòa giúp mình,status
+tivi đang bật hay tắt,status
+đừng tắt điều hòa,none
+dung tat dieu hoa,none
+đừng có bật máy lạnh,none
+không cần bật điều hòa đâu,none
+thôi đừng bật tivi,none
+khỏi tắt điều hòa,none
+điều hòa bật rồi,none
+tôi vừa tắt điều hòa,none
+hôm qua quên tắt máy lạnh,none
+nếu nóng thì bật điều hòa,none
+tối nay bật điều hòa,none
+tắt điều hòa lúc 10 giờ,none
+bật điều hòa lúc 22:30,none
+tắt điều hòa khi tôi ngủ,none
+mỗi sáng bật tivi,none
+bật điều hòa phòng bếp,none
+tắt điều hòa phòng ngủ con,none
+bật đèn,none
+tắt đèn điều hòa,none
+bật loa,none
+bật kênh 1 điều hòa,none
+độ ẩm điều hòa 20%,none
+tăng độ ẩm điều hòa,none
+tăng độ sáng máy chiếu,none
+điều hòa chế độ ngủ,none
+điều hòa chế độ turbo,none
+điều hòa 45 độ,none
+bật điều hòa và tắt tivi,none
+bật rồi tắt điều hòa,none
+tắt wifi,none
+mở cửa sổ,none
+hôm nay trời 30 độ,none
+ngoài trời nóng quá,none
+nước lạnh quá,none
+hát một bài đi,none
+bạn tên là gì,none
+abc xyz,none
+một hai ba,none
+ờ,none
+mua điều hòa loại nào tốt,none
+tiền điện điều hòa tháng này cao quá,none
+tắt nguồn cái bếp từ,none
+bật cái kia lên,none
+bật hết,none
+cho cái điều hòa chạy đi bạn,ac power on
+máy lạnh ơi tắt,ac power off
+em bật giúp anh điều hòa với ạ,ac power on
+vặn to tivi lên,tv volume +3
+điều hòa thổi mạnh hơn,ac fan 3
+nâng nhiệt độ máy lạnh thêm 2 độ,ac temp +2
+mở youtube trên tivi,none
+mở máy tính trên máy chiếu,none
+bật nhạc trên tivi,none
+bật điều hòa 30 phút,none
+tắt điều hòa một lát nữa,none
+sao điều hòa lại tắt,status
+ai bật điều hòa đấy,status
+bật tủ lạnh,none
+tắt quạt trần,none
+điều hòa phòng ngủ 2 bật lên,none

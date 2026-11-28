@@ -1,0 +1,4 @@
+# Phần nghe tiếng nói (dịch vụ irhub-voice). Backend irhub không cần các gói này.
+sherpa-onnx==2.0.3
+sherpa-onnx-core==2.0.3
+websockets==17.4

@@ -1,0 +1,19 @@
+# Dịch vụ nghe tiếng nói offline: micro ESP32-S3 (WebSocket :8765) → nhận dạng → MQTT → irhub.
+# Cài bằng: bash deploy/install_voice.sh (tự sửa User và đường dẫn)
+# Xem log: journalctl -u irhub-voice -f
+
+[Unit]
+Description=Nhan lenh giong noi cho bo trung tam IR
+After=network.target mosquitto.service irhub.service
+Wants=mosquitto.service
+
+[Service]
+User=ir
+WorkingDirectory=/home/ir/ir-control/backend
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/home/ir/ir-control/backend/.venv/bin/python voice_service.py
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

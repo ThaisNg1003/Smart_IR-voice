@@ -1,0 +1,11 @@
+# Thêm 2 dòng dưới vào CUỐI file /boot/firmware/config.txt (sau dòng [all]) rồi khởi động lại:
+#   sudo nano /boot/firmware/config.txt      (dán, Ctrl+O Enter lưu, Ctrl+X thoát)
+#   sudo reboot
+# Kiểm tra sau khi khởi động:  ls -l /dev/lirc*   → thấy /dev/lirc0 và /dev/lirc1
+#                               ir-ctl -f -d /dev/lirc0   (gói v4l-utils) → xem thiết bị nào "receive", thiết bị nào "send"
+# Backend tự nhận ra thiết bị nào thu, thiết bị nào phát, không cần biết số 0 hay 1.
+
+# Mắt thu VS1838B: chân OUT → GPIO17 (pin vật lý 11)
+dtoverlay=gpio-ir,gpio_pin=17
+# Module IR_Rec_Send 360°: chân SND → GPIO18 (pin vật lý 12).
+dtoverlay=gpio-ir-tx,gpio_pin=18
