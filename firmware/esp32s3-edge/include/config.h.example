@@ -1,0 +1,76 @@
+// =============================================================================
+//  config.h — Cấu hình Edge Node (ESP32-S3 + INMP441 + Push-to-Talk)
+//  Sửa các giá trị trong file này cho phù hợp phần cứng / mạng của bạn.
+// =============================================================================
+#pragma once
+
+// ----------------------------- Wi-Fi -----------------------------------------
+#define WIFI_SSID        "YOUR_WIFI_SSID"
+#define WIFI_PASSWORD    "YOUR_WIFI_PASSWORD"
+
+// ------------------------ WebSocket server (Raspberry Pi) --------------------
+#define WS_HOST          "192.168.1.100"   // IP của Raspberry Pi
+#define WS_PORT          8765
+#define WS_PATH          "/"
+#define WS_RECONNECT_MS  2000              // thời gian chờ giữa các lần kết nối lại
+#define WS_HEARTBEAT_MS  15000             // ping định kỳ để phát hiện mất kết nối
+
+// Số khung 10 ms gộp vào 1 gói sendBIN.
+//   1 = đúng đặc tả: mỗi khung 320 bytes là 1 gói (100 gói/giây).
+//   2..5 = giảm overhead mạng (640..1600 bytes/gói), tăng độ trễ 10..40 ms.
+#define WS_FRAMES_PER_PACKET 1
+
+// ----------------------------- Chân GPIO -------------------------------------
+// INMP441:  VDD -> 3V3, GND -> GND, L/R -> GND (kênh trái)
+#define I2S_PIN_SCK      4     // INMP441 SCK  (bit clock)
+#define I2S_PIN_WS       5     // INMP441 WS   (word select / LRCLK)
+#define I2S_PIN_SD       6     // INMP441 SD   (data out của mic)
+#define I2S_PORT_NUM     0     // I2S_NUM_0
+
+// Nút Push-to-Talk: một chân nối GPIO, chân kia nối GND (INPUT_PULLUP, nhấn = LOW)
+#define PTT_BUTTON_PIN   7
+#define PTT_DEBOUNCE_FRAMES 3  // số khung 10 ms liên tiếp để xác nhận trạng thái (30 ms)
+
+// INMP441 xuất dữ liệu ở kênh trái khi L/R nối GND. Đặt 1 nếu nối L/R lên 3V3.
+#define MIC_USE_RIGHT_CHANNEL 0
+
+// ----------------------------- Âm thanh --------------------------------------
+#define AUDIO_SAMPLE_RATE    16000
+#define AUDIO_FRAME_SAMPLES  160                        // 10 ms @ 16 kHz
+#define AUDIO_FRAME_BYTES    (AUDIO_FRAME_SAMPLES * 2)  // 320 bytes, int16 mono
+
+// INMP441 trả về 24-bit nằm trong khung 32-bit. Chuyển sang 16-bit bằng
+// dịch phải (16 - MIC_GAIN_BITS). Mỗi bit tăng thêm = +6 dB.
+//   0 -> không khuếch đại, 2 -> x4 (+12 dB), 3 -> x8 (+18 dB)
+// Tăng nếu tiếng quá nhỏ, giảm nếu bị méo (clip) khi nói gần mic.
+#define MIC_GAIN_BITS        2
+
+// Bộ lọc chặn DC (high-pass 1 cực ~ 20 Hz) trước khử nhiễu. 1 = bật.
+#define MIC_DC_BLOCK         1
+
+// ----------------------------- Khử nhiễu (WebRTC NSx) ------------------------
+// 0 = Mild, 1 = Medium, 2 = Aggressive, 3 = Very aggressive
+#define NS_POLICY            2
+
+// 1 = Vẫn chạy khử nhiễu khi KHÔNG nhấn nút (bỏ kết quả) để bộ ước lượng nhiễu
+//     luôn "ấm": lúc bắt đầu nói, nhiễu quạt/điều hòa đã được học sẵn.
+//     (WebRTC NS cần ~50 khung = 0.5 s đầu để ước lượng nhiễu.)
+// 0 = Chỉ khử nhiễu khi đang nhấn nút (tiết kiệm CPU).
+#define NS_RUN_WHEN_IDLE     1
+
+// ----------------------------- FreeRTOS --------------------------------------
+#define AUDIO_TASK_CORE      1
+#define AUDIO_TASK_PRIO      10     // Task 1 — ưu tiên cao
+#define AUDIO_TASK_STACK     12288
+
+#define NET_TASK_CORE        0
+#define NET_TASK_PRIO        5      // Task 2 — giao tiếp
+#define NET_TASK_STACK       8192
+
+// Hàng đợi giữa Task 1 và Task 2 (mỗi phần tử = 1 khung 10 ms).
+// 64 khung = 640 ms đệm khi mạng chậm.
+#define AUDIO_QUEUE_LEN      64
+#define I2S_DMA_BUF_COUNT    8      // 8 x 10 ms = 80 ms đệm DMA
+
+// In thống kê ra Serial mỗi N ms (0 = tắt)
+#define STATS_INTERVAL_MS    5000

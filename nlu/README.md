@@ -4,8 +4,10 @@ TF-IDF + LinearSVC, 24 ý định. Pi chạy bản JSON bằng Python thuần (`
 
 | File | Dùng để |
 |---|---|
-| `train_model.py`, `load_model.py`, `smart_home_intent_dataset.csv` | File gốc, không sửa |
-| `intent_classification.joblib` | Kết quả `train_model.py` (23/11/2026) |
+| `train_model.py`, `load_model.py`, `entity_extractor.py`, `evaluate_entities.py`, `smart_home_intent_dataset.csv` | File gốc của người dùng (bản 03/12/2026), không sửa. Bản 23/11 nằm trong bản sao lưu `~/backup/ir-control-truoc-don-*.tar.gz` |
+| `entity_extractor.py` | Regex bóc device, location, param, value. Pi dùng bản sao `backend/irhub/nlu/entities.py` (sửa ở đây rồi chép sang) để trả `{intent, entities}` trong log và `POST /api/voice/text`; KHÔNG dùng để chọn lệnh phát |
+| `evaluate_entities.py` | So `entity_extractor` với nhãn CSV (cần pandas, chạy bằng `~/venv-train`) |
+| `intent_classification.joblib` | Kết quả `train_model.py`. Huấn luyện lại ngày 03/12/2026 bằng bản mới (scikit-learn 1.9.1, `~/venv-train`): 98,57 %, xuất ra `intent_model.json` trùng từng byte với bản 23/11 vì dữ liệu và `random_state` không đổi |
 | `export_model.py` | joblib → `backend/irhub/nlu/intent_model.json`. Không trùng scikit-learn 100 % thì không ghi |
 | `evaluate.py` | Chấm cả đường hiểu câu, không phát IR. `--quick`, `--show`, `--no-nlu`, `--db <irhub.db>` |
 | `cases*.csv` | Câu thử tự viết (không dùng để huấn luyện) |
@@ -26,6 +28,15 @@ Câu hệ thống chưa hiểu: Lịch sử › dòng "Không hiểu", hoặc
 `sqlite3 ~/ir-control/backend/data/irhub.db "SELECT text FROM history WHERE status='not_understood' ORDER BY at DESC LIMIT 50"`.
 Thêm từ mới cho một thao tác: ngoài dữ liệu còn phải thêm vào `WORDS` trong `backend/irhub/nlu/rules.py`, vì câu có từ lạ
 sẽ bị hỏi lại chứ không phát.
+
+## Bộ bóc tách thực thể, đo trên Pi ngày 03/12/2026
+
+| Phép đo | Kết quả |
+|---|---|
+| `entity_extractor`, truyền intent theo nhãn CSV, 4209 câu | device / location / param / value khớp nhãn 100 % |
+| Cùng phép đo, không truyền intent | param 95,6 % (thừa 172, sót 12); device, location, value 100 % (value sót 2) |
+| Giá trị Pi tự bóc (rules.py) trên 349 câu điều hòa / tivi / máy chiếu có phòng mà nhà mẫu có | 340 khớp nhãn; 9 câu "tăng âm lượng thêm 15–25 %" Pi cố ý bấm tối đa 10 nấc |
+| `evaluate.py` sau khi gắn entities vào kết quả | không đổi, NHẦM 0; 328 pytest đạt |
 
 ## Kết quả đo ngày 23/11/2026
 

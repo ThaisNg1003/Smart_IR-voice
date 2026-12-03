@@ -1,4 +1,3 @@
-import re
 import json
 from typing import cast
 
@@ -9,6 +8,8 @@ from sklearn.svm import LinearSVC
 from sklearn.pipeline import Pipeline
 from sklearn.model_selection import train_test_split
 from sklearn.metrics import classification_report, accuracy_score
+
+from entity_extractor import extract_entities
 
 # ==========================================
 # 1. CHUẨN BỊ DỮ LIỆU TỪ FILE CSV
@@ -61,29 +62,10 @@ joblib.dump(intent_classifier, MODEL_PATH)
 print(f"\nĐã lưu mô hình vào file: {MODEL_PATH}")
 
 # ==========================================
-# 3. XÂY DỰNG BỘ BÓC TÁCH THỰC THỂ (REGEX)
+# 3. BỘ BÓC TÁCH THỰC THỂ (REGEX)
 # ==========================================
-def extract_entities(text: str) -> dict[str, str | int]:
-    text = text.lower()
-    entities: dict[str, str | int] = {}
-    
-    # 3.1. Trích xuất loại thiết bị
-    device_match = re.search(r'(đèn|điều hòa|quạt|tivi)', text)
-    if device_match:
-        entities['device'] = device_match.group(0)
-        
-    # 3.2. Trích xuất vị trí
-    location_match = re.search(r'(phòng khách|phòng ngủ|nhà bếp|ban công)', text)
-    if location_match:
-        entities['location'] = location_match.group(0).replace(" ", "_")
-        
-    # 3.3. Trích xuất thông số (ví dụ: nhiệt độ, độ ẩm, phần trăm)
-    # Tìm các con số đứng trước chữ "độ" hoặc "%" hoặc đứng một mình ở cuối câu
-    value_match = re.search(r'(\d+)\s*(độ|%)?', text)
-    if value_match:
-        entities['value'] = int(value_match.group(1)) # Chỉ lấy phần số nguyên
-        
-    return entities
+# Toàn bộ regex nằm trong entity_extractor.py (device, location, param, value).
+# Đo độ chính xác so với nhãn CSV: python evaluate_entities.py
 
 # ==========================================
 # 4. TỔNG HỢP PIPELINE XỬ LÝ (NLU ENGINE)
@@ -98,7 +80,7 @@ def parse_command(command: str) -> dict[str, object]:
     )
     
     # Bước 2: Bóc tách Entities
-    extracted_entities = extract_entities(command)
+    extracted_entities = extract_entities(command, predicted_intent)
     
     # Bước 3: Gom kết quả
     return {

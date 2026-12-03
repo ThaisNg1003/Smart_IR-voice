@@ -118,7 +118,7 @@ class EdgeServer:
                     if word == 'START':
                         if talk:
                             self._end(talk)
-                        talk = self._begin(who)
+                        talk = self._begin(who, conn)
                     elif word == 'STOP':
                         if talk:
                             self._end(talk)
@@ -127,7 +127,7 @@ class EdgeServer:
                         log('Micro %s gửi: %s' % (who, msg[:200]))
                 elif isinstance(msg, (bytes, bytearray)):
                     if talk is None:                # thiếu START: vẫn nhận
-                        talk = self._begin(who)
+                        talk = self._begin(who, conn)
                     if talk['take'] and time.time() - talk['t'] <= self.max_s:
                         talk['pcm'].append(bytes(msg))
                 elif talk:                          # im quá lâu mà không có STOP
@@ -142,8 +142,19 @@ class EdgeServer:
                 self.clients.pop(who, None)
             self.svc.refresh()
 
-    def _begin(self, who):
-        return {'who': who, 't': time.time(), 'pcm': [], 'take': self.svc.begin_remote(who)}
+    def _begin(self, who, conn=None):
+        return {'who': who, 't': time.time(), 'pcm': [], 'take': self.svc.begin_remote(who), 'conn': conn}
+
+    @staticmethod
+    def _reply(conn, text):
+        """Trả kết quả về ESP32-S3 (firmware in ra Serial): TEXT:<câu> | ERR:too_short | ERR:empty | ERR:stt.
+        ESP32-S3 đã ngắt thì bỏ qua: kết quả vẫn đi tiếp sang irhub qua MQTT."""
+        if conn is None:
+            return
+        try:
+            conn.send(text)
+        except Exception:          # noqa: BLE001 — mất kết nối giữa chừng không được làm hỏng việc nhận dạng
+            pass
 
     def _end(self, talk):
         if not talk['take']:
@@ -159,7 +170,8 @@ class EdgeServer:
                     w.writeframes(pcm)
             except OSError as e:
                 log('Không lưu được file âm thanh: %s' % e)
-        self.svc.finish_remote(pcm, self.rate, self.gain)
+        conn = talk.get('conn')
+        self.svc.finish_remote(pcm, self.rate, self.gain, reply=lambda msg: self._reply(conn, msg))
 
 
 def pcm_frames(pcm, rate=16000, gain=1.0):
@@ -225,11 +237,12 @@ class Service:
         self.publish('listening', {})
         return True
 
-    def finish_remote(self, pcm, rate=16000, gain=1.0):
-        """Đã thả nút: nhận dạng ở luồng riêng để luồng WebSocket nhận tiếp."""
-        threading.Thread(target=self._finish_remote, args=(pcm, rate, gain), daemon=True).start()
+    def finish_remote(self, pcm, rate=16000, gain=1.0, reply=None):
+        """Đã thả nút: nhận dạng ở luồng riêng để luồng WebSocket nhận tiếp. reply(chuỗi) gửi kết quả về ESP32-S3."""
+        threading.Thread(target=self._finish_remote, args=(pcm, rate, gain, reply), daemon=True).start()
 
-    def _finish_remote(self, pcm, rate, gain):
+    def _finish_remote(self, pcm, rate, gain, reply=None):
+        reply = reply or (lambda msg: None)
         try:
             frames = pcm_frames(pcm, rate, gain)
             peak = max((loudness(f) for f in frames), default=0.0)
@@ -237,13 +250,16 @@ class Service:
             need = self.cfg.VOICE_LEVEL * self.factor
             if ms < 300 or peak < need:
                 log('Không có tiếng nói từ micro ESP32-S3: %d ms, mức lớn nhất %d, cần ≥ %d' % (ms, peak, need))
+                reply('ERR:too_short' if ms < 300 else 'ERR:empty')
                 return self.publish('result', {'text': '', 'error': 'no_speech'})
             t = time.time()
             text = self.recognizer.transcribe(iter(frames))
             log("Nghe được (%d ms, nhận dạng %.2f s): '%s'" % (ms, time.time() - t, text))
+            reply('TEXT:%s' % text if text else 'ERR:empty')
             self.publish('result', {'text': text} if text else {'text': '', 'error': 'no_speech'})
         except Exception as e:
             log('Lỗi khi nhận dạng tiếng từ ESP32-S3: %s' % e)
+            reply('ERR:stt')
             self.publish('result', {'text': '', 'error': 'error'})
         finally:
             self._busy.release()

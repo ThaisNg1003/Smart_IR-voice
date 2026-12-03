@@ -117,4 +117,3 @@ Mã nút chuẩn (`key`, danh sách đầy đủ trong `/controls`): `power, pow
 | POST | `/dev/slaves/{id}` | `{online}` | bật/tắt một bộ phát giả |
 | POST | `/dev/sim` | `{ir: ok\|mismatch\|timeout, ack: ok\|fail, voice_module: true\|false}` | đổi hành vi mắt thu, ACK, module giọng nói |
 
-Xem ví dụ chạy được trong `dev.http`.

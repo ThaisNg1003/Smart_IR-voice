@@ -44,7 +44,8 @@ export async function learnKey(deviceId, key, label, onStatus) {
     if (lib) toast(lib, 'long');
     const dup = ((s.duplicates || {}).commands || []);
     if (dup.length) { onStatus({ text: `Đã học · trùng mã với ${dup[0].device} › ${dup[0].label}`, cls: 'warn' }); return true; }
-    onStatus({ text: lib ? `Đã học · khớp ${saved.library.type_label} ${saved.library.brand}, điền thêm ${saved.library.added.length} nút` : 'Đã học', cls: 'ok' });
+    const L = lib && saved.library;
+    onStatus({ text: !L ? 'Đã học' : L.codec ? `Đã học · điều hòa ${L.codec}: đủ mọi chức năng` : `Đã học · khớp ${L.type_label} ${L.brand}, điền thêm ${L.added.length} nút`, cls: 'ok' });
     return true;
   }
   api('DELETE', '/api/learn/' + sid).catch(() => {});

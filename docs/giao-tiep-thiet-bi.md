@@ -57,106 +57,9 @@ Hai dạng, tương ứng hai kiểu lưu trong bảng `commands`:
 - PubSubClient mặc định chỉ nhận gói 256 byte. Lệnh RAW dài hơn nhiều, nên phải gọi `client.setBufferSize(8192)`.
 - ArduinoJson: dùng `JsonDocument` đủ lớn (khoảng 12 KB cho 600 phần tử) và parse trực tiếp từ payload.
 
-### 1.3 Khung firmware tham khảo
+### 1.3 Firmware
 
-Firmware hoàn chỉnh (đã build, có cài Wi-Fi bằng điện thoại và nạp qua Wi-Fi): `firmware/esp8266-irhub/` (xem README trong đó). Khung dưới đây chỉ để đọc nhanh giao kèo.
-
-Chỉ cần sửa các hằng số ở đầu file: Wi-Fi, IP của Raspberry Pi, tài khoản MQTT. Mở Serial Monitor ở 115200 baud để xem mạch đang làm gì.
-
-```cpp
-// platformio.ini: lib_deps = crankyoldgit/IRremoteESP8266, knolleary/PubSubClient, bblanchon/ArduinoJson@^7
-#include <ESP8266WiFi.h>
-#include <PubSubClient.h>
-#include <ArduinoJson.h>
-#include <IRremoteESP8266.h>
-#include <IRsend.h>
-
-const char* WIFI_SSID = "TEN_WIFI";
-const char* WIFI_PASS = "MAT_KHAU";
-const char* MQTT_HOST = "192.168.1.10";  // IP của Raspberry Pi
-const char* MQTT_USER = "irhub";         // trùng MQTT_USER / MQTT_PASS trong backend/.env
-const char* MQTT_PASS = "MAT_KHAU_MQTT";
-
-const uint16_t IR_LED = 4;              // GPIO4 (D2) → transistor/MOSFET → LED IR 940 nm
-IRsend irsend(IR_LED);
-WiFiClient net; PubSubClient mqtt(net);
-String id, tStatus, tCmd, tAck, tIdentify;
-uint16_t rawBuf[1024];
-
-void publishStatus(bool online) {
-  JsonDocument d; d["online"] = online;
-  if (online) { d["ip"] = WiFi.localIP().toString(); d["rssi"] = WiFi.RSSI(); d["fw"] = "1.0.0"; }
-  char out[160]; size_t n = serializeJson(d, out);
-  mqtt.publish(tStatus.c_str(), (uint8_t*)out, n, true);   // retained
-}
-
-void onMessage(char* topic, byte* payload, unsigned int len) {
-  JsonDocument d;
-  if (deserializeJson(d, payload, len)) return;
-  if (tIdentify == topic) {                 // nháy đèn trên mạch ~2,5 giây (đèn sáng ở mức thấp)
-    Serial.println("Nhay den nhan biet");
-    for (int i = 0; i < 10; i++) { digitalWrite(LED_BUILTIN, i % 2); delay(250); }
-    digitalWrite(LED_BUILTIN, HIGH);
-    return;
-  }
-  Serial.printf("Nhan lenh: %.*s\n", (int)len, (const char*)payload);
-  bool ok = true;
-  const char* type = d["type"] | "";
-  if (!strcmp(type, "protocol")) {
-    uint64_t v = strtoull(d["value"] | "0", nullptr, 16);
-    uint16_t bits = d["bits"] | 32;
-    const char* p = d["protocol"] | "";
-    if (!strcmp(p, "NEC")) irsend.sendNEC(v, bits);
-    else if (!strcmp(p, "SAMSUNG")) irsend.sendSAMSUNG(v, bits);
-    else if (!strcmp(p, "SONY")) irsend.sendSony(v, bits, 2);
-    else if (!strcmp(p, "PANASONIC")) irsend.sendPanasonic64(v, bits);
-    else ok = false;
-  } else if (!strcmp(type, "raw")) {
-    JsonArray a = d["data"].as<JsonArray>();
-    uint16_t n = 0;
-    for (JsonVariant x : a) { if (n < 1024) rawBuf[n++] = x.as<uint16_t>(); }
-    irsend.sendRaw(rawBuf, n, d["freq"] | 38);
-  } else ok = false;
-
-  JsonDocument ack; ack["req"] = d["req"]; ack["ok"] = ok; if (!ok) ack["err"] = "bad_payload";
-  char out[96]; size_t m = serializeJson(ack, out);
-  mqtt.publish(tAck.c_str(), (uint8_t*)out, m, false);
-  Serial.println(ok ? "Da phat, gui ACK" : "Lenh khong hop le");
-}
-
-void connectMqtt() {
-  while (!mqtt.connected()) {
-    if (mqtt.connect(id.c_str(), MQTT_USER, MQTT_PASS, tStatus.c_str(), 1, true, "{\"online\":false}")) {
-      mqtt.subscribe(tCmd.c_str(), 1);
-      mqtt.subscribe(tIdentify.c_str(), 0);
-      publishStatus(true);
-      Serial.println("Da ket noi MQTT, ma bo phat: " + id);
-    } else { Serial.printf("MQTT loi %d, thu lai sau 2 giay\n", mqtt.state()); delay(2000); }
-  }
-}
-
-void setup() {
-  Serial.begin(115200);
-  pinMode(LED_BUILTIN, OUTPUT); digitalWrite(LED_BUILTIN, HIGH);
-  irsend.begin();
-  char buf[16]; snprintf(buf, sizeof buf, "esp-%06x", ESP.getChipId()); id = buf;
-  tStatus = "irhub/slave/" + id + "/status"; tCmd = "irhub/slave/" + id + "/cmd";
-  tAck = "irhub/slave/" + id + "/ack";       tIdentify = "irhub/slave/" + id + "/identify";
-  WiFi.begin(WIFI_SSID, WIFI_PASS);
-  while (WiFi.status() != WL_CONNECTED) delay(300);
-  Serial.println("Wi-Fi OK, IP: " + WiFi.localIP().toString());
-  mqtt.setServer(MQTT_HOST, 1883);
-  mqtt.setBufferSize(8192);
-  mqtt.setCallback(onMessage);
-}
-
-unsigned long lastStatus = 0;
-void loop() {
-  if (!mqtt.connected()) connectMqtt();
-  mqtt.loop();
-  if (millis() - lastStatus > 30000) { lastStatus = millis(); publishStatus(true); }
-}
-```
+`firmware/esp8266-irhub/` (README trong đó): Wi-Fi và tài khoản MQTT ghi cố định trong `include/secrets.h`, nạp qua USB hoặc OTA. Firmware gửi `status` 30 s một lần, nối lại MQTT mỗi 5 s.
 
 ## 2. Module giọng nói
 
@@ -239,10 +142,10 @@ Mỗi tín hiệu và mỗi nút có **mã chuẩn** `code_key` để nhận ra 
 
 Thu một mã đã có (trùng `code_key`; RAW còn so từng xung, lệch ≤ 25%) thì vẫn lưu, nhưng báo trùng với nút / tín hiệu nào. Người dùng chọn **dùng lại nút cũ** (`ir dunglai`, nút "Dùng lại" trên Hộp chờ, `POST /api/captures/{id}/link`) hoặc gán thành nút mới. Học thẳng vào nút (`ir hoc --gan`, trang Học mã) cũng báo trùng trước khi lưu.
 
-Thư viện mã `irhub/ir_library.py` gợi ý hãng và nút cho mã giao thức đã biết: TV LG (NEC địa chỉ 4), Samsung (SAMSUNG địa chỉ 7), Sony (SONY12 địa chỉ 1) với các nút nguồn, âm lượng, kênh, tắt tiếng, nguồn vào. Hộp thoại gán tự chọn sẵn thiết bị và nút theo gợi ý. Điều hòa gửi cả trạng thái trong một khung dài nên không tra bảng được: học từng trạng thái cần dùng.
+Thư viện mã `irhub/ir_library.py` (8 họ mã, đối chiếu irdb và Flipper-IRDB) gợi ý hãng và nút cho mã giao thức đã biết: tivi LG, Samsung, Sony, Toshiba, Sanyo; máy chiếu Epson, InFocus, Sony. Hộp thoại gán tự chọn sẵn thiết bị và nút theo gợi ý; học một nút thì các nút còn lại được điền sẵn. Điều hòa gửi cả trạng thái trong một khung dài nên không tra bảng được: với điều hòa Panasonic, `ac_codec.py` lấy một mã đã học làm mẫu rồi dựng mã cho từng trạng thái; hãng khác thì học từng trạng thái cần dùng.
 
 ### 3.4 Bộ phát tại Pi (`pi-local`)
 
 - Khi chạy thật (`PI_LOCAL_TX=1`, mặc định khi `IRHUB_SIMULATE=0`) backend tự thêm một bộ phát ảo mã `pi-local`, loại `pi_local`, tên "Bộ phát tại Pi (module 360°)". Gán nó cho phòng hoặc thiết bị như một ESP8266. Không xóa được, không có "nháy LED", trạng thái online = thiết bị phát `/dev/lirc*` mở được.
-- Phát: mã giao thức được dựng lại thành xung (SONY 40 kHz và gửi 3 lần cách nhau đủ 45 ms, PANASONIC 37 kHz, còn lại 38 kHz); RAW phát nguyên. Đặt duty 33% và tần số sóng mang, rồi ghi mảng `uint32` vào `/dev/lirc*`. Driver yêu cầu số giá trị lẻ, ≤ 1024 giá trị và < 500 ms mỗi lần ghi, nên mã dài được chia ở khoảng lặng giữa các khung.
+- Phát: mã giao thức được dựng lại thành xung (SONY 40 kHz và gửi 3 lần cách nhau đủ 45 ms, PANASONIC 37 kHz, còn lại 38 kHz); RAW phát nguyên. Đặt duty 50% và tần số sóng mang, rồi ghi mảng `uint32` vào `/dev/lirc*`. Driver yêu cầu số giá trị lẻ, ≤ 1024 giá trị và < 500 ms mỗi lần ghi, nên mã dài được chia ở khoảng lặng giữa các khung.
 - `POST /api/send` với `slave_id` ép phát qua một bộ phát cụ thể (`pi-local` hoặc mã ESP). Mã RAW dài hơn `ESP_MAX_RAW` (1024) không gửi cho ESP8266 (lỗi `too_long`) nhưng phát được qua `pi-local`.

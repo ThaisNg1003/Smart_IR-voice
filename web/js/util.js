@@ -20,6 +20,9 @@ export function toast(msg, kind = '') {
 
 /** Kết quả tự điền nút từ thư viện mã (trường "library" khi lưu nút) → câu báo, hoặc '' nếu không điền gì */
 export function libraryText(lib) {
+  if (lib && lib.codec) {
+    return `Nhận ra điều hòa ${lib.codec}: từ mã này bảng điều khiển tự dựng mã cho Bật/Tắt, nhiệt độ 16–30°C, chế độ và tốc độ gió, nói bằng giọng được ngay. Không cần học thêm nút.`;
+  }
   if (!lib || !lib.added || !lib.added.length) return '';
   return `Khớp thư viện ${lib.type_label} ${lib.brand}: đã điền thêm ${lib.added.length} nút (${lib.added.join(', ')}). Bấm thử từng nút.`;
 }

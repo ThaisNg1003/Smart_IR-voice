@@ -1,0 +1,12 @@
+{
+  "name": "webrtc_nsx",
+  "version": "0.3.1-edge",
+  "description": "WebRTC legacy fixed-point Noise Suppression (NSx) — minimal subset for ESP32. Source: webrtc-audio-processing v0.3 (2016), BSD license.",
+  "license": "BSD-3-Clause",
+  "frameworks": "*",
+  "platforms": "*",
+  "build": {
+    "flags": ["-O2", "-Wno-unused-function", "-Wno-unused-variable"],
+    "includeDir": "src"
+  }
+}

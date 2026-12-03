@@ -62,6 +62,10 @@ export async function reloadDevices() {
 export const device = (id) => S.devices.find((d) => d.id === id);
 export const roomName = (id) => (S.rooms.find((r) => r.id === id) || {}).name || 'Chưa gán phòng';
 export const keyLabel = (k) => (S.controls && S.controls.key_labels[k]) || k;
+// Điều hòa đã nhận ra giao thức (d.codec, vd Panasonic): bộ trung tâm tự dựng mã cho mọi nút trạng thái
+// (Bật/Tắt, nhiệt độ, chế độ, gió) từ nút Nguồn, nên các nút này không cần học.
+const AC_STATE_KEY = /^(power_on|power_off|temp_.+|mode(_.+)?|fan_.+)$/;
+export const autoKey = (d, k) => !!(d && d.type === 'ac' && d.codec && AC_STATE_KEY.test(k));
 
 export function selectDevice(id) {
   S.selectedId = id;

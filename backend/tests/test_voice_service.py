@@ -128,8 +128,8 @@ def test_esp32_push_to_talk_is_recognised_on_pi():
         svc.refresh()
         assert c.out == [('irhub/voice/status', {'online': False}, True)]   # chưa có micro nối tới
         with connect(url, subprotocols=['arduino']) as ws:
-            assert wait_for(lambda: svc.online)                    # nối là báo sẵn sàng
-            assert c.out[-1] == ('irhub/voice/status', {'online': True}, True)
+            # nối là báo sẵn sàng (chờ chính tin MQTT: refresh() đổi svc.online trước khi gửi tin)
+            assert wait_for(lambda: c.out[-1] == ('irhub/voice/status', {'online': True}, True))
             ws.send('START')
             speak(ws, [QUIET] * 3 + [LOUD] * 10 + [QUIET] * 3)     # nhấn giữ, nói, thả
             ws.send('STOP')
@@ -143,8 +143,30 @@ def test_esp32_push_to_talk_is_recognised_on_pi():
             speak(ws, [QUIET] * 6)                                 # thiếu START/STOP: im 1 giây là hết câu
             assert wait_for(lambda: len(results(c)) == 3)
             assert results(c)[2] == {'text': '', 'error': 'no_speech'}
-        assert wait_for(lambda: svc.online is False)               # ESP mất kết nối: không còn sẵn sàng
-        assert c.out[-1] == ('irhub/voice/status', {'online': False}, True)
+        # ESP mất kết nối: không còn sẵn sàng
+        assert wait_for(lambda: c.out[-1] == ('irhub/voice/status', {'online': False}, True))
+    finally:
+        svc.edge.server.shutdown()
+
+
+def test_esp32_gets_text_or_error_back():
+    """Như tài liệu firmware Edge Node: mỗi lượt nói Pi trả đúng một tin TEXT:<câu> hoặc ERR:… để in ra Serial."""
+    from websockets.sync.client import connect
+    svc, c, url = edge_service()
+    try:
+        with connect(url, subprotocols=['arduino']) as ws:
+            assert wait_for(lambda: svc.online)
+            ws.send('START')
+            speak(ws, [QUIET] * 3 + [LOUD] * 10 + [QUIET] * 3)
+            ws.send('STOP')
+            assert ws.recv(timeout=5) == 'TEXT:bật điều hòa'
+            ws.send('START')
+            ws.send('STOP')                                        # chạm nút: dưới 0,3 s
+            assert ws.recv(timeout=5) == 'ERR:too_short'
+            ws.send('START')
+            speak(ws, [QUIET] * 6)                                 # đủ dài nhưng không có tiếng
+            ws.send('STOP')
+            assert ws.recv(timeout=5) == 'ERR:empty'
     finally:
         svc.edge.server.shutdown()
 

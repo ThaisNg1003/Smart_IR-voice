@@ -48,7 +48,7 @@ class LearnSession:
             out['carrier_khz'] = 38   # mắt thu đã lọc sóng mang; giả định 38 kHz phổ biến
             out['duplicates'] = self.duplicates
             out['code_key'] = self.code_key
-            out['goi_y'] = ir_library.suggest(self.code_key)
+            out['goi_y'] = ir_library.suggest(dict(self.decoded, kind='protocol') if self.decoded else self.code_key)
             if self.target == 'capture':
                 out['capture'] = self.capture
         return out

@@ -48,7 +48,8 @@ Lưu mỗi câu từ ESP ra WAV để nghe lại: đặt `VOICE_WS_DUMP=~/esp-wa
 Không phát khi: câu hỏi, phủ định, kể lại, có điều kiện hoặc giờ đồng hồ, phòng không có trong nhà, câu có từ lạ,
 hai thiết bị cùng khớp. Muốn bật/tắt thì nói gọn: động từ + tên thiết bị.
 
-Nút được điền từ thư viện mã (tivi LG, Samsung, Sony: xem `backend/irhub/ir_library.py`) dùng khóa nút chuẩn
+Nút được điền từ thư viện mã (tivi LG, Samsung, Sony, Toshiba, Sanyo; máy chiếu Epson, Sony, InFocus: xem
+`backend/irhub/ir_library.py`, mã đối chiếu giữa hai kho irdb và Flipper-IRDB) dùng khóa nút chuẩn
 nên nói được ngay như nút đã học.
 
 ## Cấu hình (`backend/.env`, sửa xong: `sudo systemctl restart irhub irhub-voice`)

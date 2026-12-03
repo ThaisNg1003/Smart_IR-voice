@@ -93,6 +93,27 @@ def test_typed_command_sends_and_logs(hub, client):
     assert st['power'] is True and st['temp'] == 22
 
 
+def test_result_carries_intent_and_entities(hub, client):
+    """Kết quả có {intent, entities} theo nlu/entity_extractor.py, giống JSON trong báo cáo mô hình NLU."""
+    r = client.post('/api/voice/text', json={'text': 'Điều hòa phòng khách 22 độ', 'source': 'typed'}).get_json()
+    assert r['intent'] == 'SET_VALUE'
+    assert r['entities'] == {'device': 'AC', 'location': 'phòng_khách', 'param': 'temperature', 'value': 22}
+    r = hub.voice.handle_text('tat dieu hoa sau ba gio ruoi', 'typed')       # không dấu: bóc trên câu đã thêm dấu
+    assert r['entities'] == {'device': 'AC', 'param': 'timer', 'value': 210}
+    r = hub.voice.handle_text('hát một bài đi', 'typed')                     # không hiểu: vẫn trả entities (rỗng)
+    assert r['ok'] is False and r['entities'] == {}
+
+
+def test_entity_error_does_not_break_command(hub, client, monkeypatch):
+    from irhub.nlu import entities
+
+    def boom(*_):
+        raise ValueError('hỏng')
+    monkeypatch.setattr(entities, 'extract_entities', boom)
+    r = client.post('/api/voice/text', json={'text': 'bật tivi phòng khách'}).get_json()
+    assert r['ok'] is True and r['entities'] == {}
+
+
 def test_missing_button_is_reported(hub, client):
     r = client.post('/api/voice/text', json={'text': 'điều hòa phòng ngủ 24 độ', 'source': 'voice'}).get_json()
     assert r['ok'] is False and 'chưa học nút' in r['msg']

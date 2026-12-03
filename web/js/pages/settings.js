@@ -38,7 +38,7 @@ function paintDevices() {
   const rows = S.devices.map((d) => {
     const t = typeOf(d.type);
     return `<div class="li"><span class="dicon">${icon(t.icon, 22)}</span>
-      <div class="li-main"><b>${esc(d.name)}</b><span class="sub">${esc(roomName(d.room_id))} · ${t.label} · ${d.command_count} nút đã học</span></div>
+      <div class="li-main"><b>${esc(d.name)}</b><span class="sub">${esc(roomName(d.room_id))} · ${t.label} · ${d.command_count} nút đã học${d.codec ? ` · điều hòa ${esc(d.codec)}: đủ mọi chức năng` : ''}</span></div>
       <div class="li-act"><button type="button" class="btn sm" data-act="dev-edit" data-id="${d.id}">Sửa, học thêm nút</button>
         <button type="button" class="btn sm danger" data-act="dev-del" data-id="${d.id}">Xóa</button></div></div>`;
   }).join('');

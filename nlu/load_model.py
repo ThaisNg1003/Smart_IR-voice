@@ -1,7 +1,8 @@
-import re
 import json
 import joblib
 from typing import cast
+
+from entity_extractor import extract_entities
 
 
 # ==========================================
@@ -16,26 +17,7 @@ print()
 # ==========================================
 # 2. BỘ BÓC TÁCH THỰC THỂ (REGEX)
 # ==========================================
-def extract_entities(text: str) -> dict[str, str | int]:
-    text = text.lower()
-    entities: dict[str, str | int] = {}
-    
-    # Trích xuất loại thiết bị
-    device_match = re.search(r'(đèn|điều hòa|quạt|tivi)', text)
-    if device_match:
-        entities['device'] = device_match.group(0)
-        
-    # Trích xuất vị trí
-    location_match = re.search(r'(phòng khách|phòng ngủ|nhà bếp|ban công)', text)
-    if location_match:
-        entities['location'] = location_match.group(0).replace(" ", "_")
-        
-    # Trích xuất thông số
-    value_match = re.search(r'(\d+)\s*(độ|%)?', text)
-    if value_match:
-        entities['value'] = int(value_match.group(1))
-        
-    return entities
+# Xem entity_extractor.py: device, location, param, value
 
 
 # ==========================================
@@ -48,7 +30,8 @@ def parse_command(command: str) -> dict[str, object]:
     predicted_intent = cast(
         str, intent_classifier.predict([command])[0]
     )
-    extracted_entities = extract_entities(command)
+    # Truyền intent vào để bộ regex biết câu có cần thông số (param/value) hay không
+    extracted_entities = extract_entities(command, predicted_intent)
     
     return {
         "raw_command": command,

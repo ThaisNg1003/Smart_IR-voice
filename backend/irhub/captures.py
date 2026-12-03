@@ -14,7 +14,7 @@ Cũng chứa upsert_command(): ghi một nút vào bảng commands (dùng chung 
 import json
 import re
 
-from . import ir_decode, ir_frames, ir_library
+from . import ac_codec, ir_decode, ir_frames, ir_library
 from .db import now_ms
 from .ma_chuan import code_key
 
@@ -61,7 +61,7 @@ class Captures:
                                    'carrier_khz', 'match_pct', 'code_key', 'status', 'command_id', 'source')}
         raw = json.loads(row['raw'])
         out['raw_len'] = len(raw)
-        out['goi_y'] = ir_library.suggest(row['code_key'])
+        out['goi_y'] = ir_library.suggest(row)
         if with_raw:
             out['raw'] = raw
         return out
@@ -185,17 +185,30 @@ class Captures:
         return cid, None
 
     def fill_from_library(self, device_id, key):
-        """Nút vừa lưu có mã khớp thư viện (ir_library) → điền các nút còn thiếu của thiết bị bằng mã cùng hãng.
-        Không ghi đè nút đã có (khóa, tên hoặc mã trùng). Không điền khi thiết bị khác loại với thư viện, hoặc đã có
-        mã giao thức của điều khiển khác (trộn hai điều khiển sẽ phát nhầm). Thiết bị chưa ghi hãng thì ghi hãng.
-        Trả {brand, type_label, added: [tên nút]} hoặc None khi không khớp."""
-        row = self.db.one('SELECT code_key FROM commands WHERE device_id = ? AND key = ?', (device_id, key))
-        plan = ir_library.fill_plan(row['code_key']) if row else None
+        """Nút vừa lưu khớp thư viện → thiết bị dùng được thêm các chức năng khác mà không cần học tiếp.
+        - Tivi (ir_library): điền các nút còn thiếu bằng mã cùng hãng. Không ghi đè nút đã có (khóa, tên hoặc mã trùng).
+          Không điền khi thiết bị khác loại, hoặc đã có mã giao thức của điều khiển khác (trộn hai điều khiển sẽ phát nhầm).
+        - Điều hòa có giao thức đã biết (ac_codec, vd Panasonic): không tạo nút, vì mỗi lần bấm phát một mã mang đủ
+          nguồn, nhiệt độ, chế độ, gió dựng từ mã vừa học; chỉ báo lại để giao diện hiện cho người dùng biết.
+        Thiết bị chưa ghi hãng thì ghi hãng. Trả {brand, type_label, added: [tên nút], codec} hoặc None khi không khớp."""
+        row = self.db.one('SELECT kind, raw, code_key, protocol, value, bits, address, command FROM commands '
+                          'WHERE device_id = ? AND key = ?', (device_id, key))
         dev = self.db.one('SELECT type, brand FROM devices WHERE id = ?', (device_id,))
-        if not plan or not dev or dev['type'] != plan['type']:
+        if not row or not dev:
             return None
-        have = self.db.all('SELECT key, label, kind, code_key FROM commands WHERE device_id = ?', (device_id,))
-        if any(h['kind'] == 'protocol' and ir_library.family(h['code_key']) != plan['family'] for h in have):
+        if dev['type'] == 'ac':
+            tpl = ac_codec.detect(json.loads(row['raw'] or '[]')) if row['kind'] == 'raw' else None
+            if not tpl:
+                return None
+            if not dev['brand']:
+                self.db.run('UPDATE devices SET brand = ? WHERE id = ?', (tpl.name, device_id))
+            return {'brand': tpl.name, 'type_label': 'Điều hòa', 'added': [], 'codec': tpl.name}
+        plan = ir_library.fill_plan(row)
+        if not plan or dev['type'] != plan['type']:
+            return None
+        have = self.db.all('SELECT key, label, kind, code_key, protocol, value, bits, address, command FROM commands '
+                           'WHERE device_id = ?', (device_id,))
+        if any(h['kind'] == 'protocol' and ir_library.family(h) != plan['family'] for h in have):
             return None
         keys = {h['key'] for h in have}
         labels = {h['label'].casefold() for h in have}
@@ -208,7 +221,7 @@ class Captures:
                 added.append(b['label'])
         if not dev['brand']:
             self.db.run('UPDATE devices SET brand = ? WHERE id = ?', (plan['brand'], device_id))
-        return {'brand': plan['brand'], 'type_label': plan['type_label'], 'added': added}
+        return {'brand': plan['brand'], 'type_label': plan['type_label'], 'added': added, 'codec': None}
 
     def link(self, cid, command_id):
         """Dùng lại nút cũ: tín hiệu trùng mã một nút đã lưu → đánh dấu đã gán vào nút đó, không tạo nút mới.

@@ -174,9 +174,11 @@ def encode_32(protocol, value):
     return encode(protocol, value, 32)
 
 
-def nec_value(address, command):
-    """Mã NEC chuẩn (địa chỉ 8 bit + bù, lệnh + bù) theo quy ước MSB-first ở trên."""
-    return (_rev8(address) << 24) | (_rev8(~address & 0xFF) << 16) | (_rev8(command) << 8) | _rev8(~command & 0xFF)
+def nec_value(address, command, sub=None):
+    """Mã NEC (địa chỉ 8 bit + byte thứ hai, lệnh + bù) theo quy ước MSB-first ở trên. byte thứ hai mặc định là bù của
+    địa chỉ (NEC chuẩn); NEC mở rộng (vd máy chiếu Epson 0x83 0x55) truyền sub riêng."""
+    sub = ~address & 0xFF if sub is None else sub
+    return (_rev8(address) << 24) | (_rev8(sub) << 16) | (_rev8(command) << 8) | _rev8(~command & 0xFF)
 
 
 def samsung_value(address, command):
@@ -189,11 +191,11 @@ def sony_value(address, command, bits=12):
     return _rev(raw, bits)
 
 
-def make(protocol, address, command, bits=None):
+def make(protocol, address, command, bits=None, sub=None):
     """Mã giao thức chuẩn từ địa chỉ + số lệnh (thư viện mã), cùng dạng kết quả decode(): protocol, value, bits,
-    address, command. Hỗ trợ NEC, SAMSUNG (32 bit) và SONY (12/15/20 bit)."""
+    address, command. Hỗ trợ NEC (sub = byte địa chỉ thứ hai của NEC mở rộng), SAMSUNG (32 bit), SONY (12/15/20 bit)."""
     if protocol == 'NEC':
-        return _info('NEC', nec_value(address, command), 32)
+        return _info('NEC', nec_value(address, command, sub), 32)
     if protocol == 'SAMSUNG':
         return _info('SAMSUNG', samsung_value(address, command), 32)
     if protocol == 'SONY':

@@ -23,6 +23,7 @@ import threading
 import time
 
 from . import actions
+from .nlu import entities as nlu_entities
 from .nlu import model as nlu_model
 from .nlu import rules, textnorm
 from .nlu.textnorm import fold
@@ -169,9 +170,11 @@ class VoiceService:
             # hiện chữ nghe được ngay: phát lặp mã điều hòa mất 2–4 giây, không thì web vẫn "Đang nghe…" suốt lúc đó
             self.hub.events.publish('voice', {'state': 'processing', 'text': text, 'source': source})
         dev, act, msg, m = self.read(text, prefer)
-        print('[Giọng nói] %r → %s (chắc chắn: %s, theo: %s, thiết bị: %s, phòng: %s)'
+        found = self.entities(m)
+        res.update(intent=m.intent, entities=found)
+        print('[Giọng nói] %r → %s (chắc chắn: %s, theo: %s, thiết bị: %s, phòng: %s) %s'
               % (text, m.intent or '?', 'có' if m.sure else 'không', m.by or 'từ khóa',
-                 dev['type'] if dev else '-', dev['room_name'] if dev else '-'))
+                 dev['type'] if dev else '-', dev['room_name'] if dev else '-', found))
         if dev:
             res.update(device_id=dev['id'], device_name=dev['name'])
         if not act:
@@ -246,6 +249,16 @@ class VoiceService:
         return msg
 
     # ---------- hiểu câu ----------
+    @staticmethod
+    def entities(m):
+        """{device, location, param, value} theo bộ regex nlu/entity_extractor.py (mã như CSV: AC, phòng_khách…).
+        Chỉ để ghi log / trả API / hiện giao diện, không dùng để chọn lệnh; lỗi thì trả {} chứ không làm hỏng lệnh."""
+        try:
+            return nlu_entities.extract_entities(m.text, m.intent)
+        except Exception as e:           # noqa: BLE001 — regex của bên ngoài, không được làm hỏng đường điều khiển
+            print('[Giọng nói] Lỗi bóc tách thực thể: %r' % e)
+            return {}
+
     def understand(self, text, prefer=None):
         """Trả (thiết bị, thao tác, thông báo lỗi). Thao tác = {action, value, power_on?…}. Không phát gì."""
         return self.read(text, prefer)[:3]

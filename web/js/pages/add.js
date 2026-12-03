@@ -1,7 +1,7 @@
 // Trang "Thêm thiết bị" (3 bước: chọn loại → tên & phòng → học lệnh IR). Dùng lại để sửa thiết bị (từ Cài đặt).
 // Thiết bị được tạo khi sang bước 3, để các nút học được lưu ngay vào thiết bị đó.
 import { api } from '../api.js';
-import { S, TYPE, EXTRA_KEYS as SUGGEST, handleErr, selectDevice, device, keyLabel } from '../state.js';
+import { S, TYPE, EXTRA_KEYS as SUGGEST, handleErr, selectDevice, device, keyLabel, autoKey } from '../state.js';
 import { $, esc, icon, toast, confirmBox, promptBox } from '../util.js';
 import { learnKey } from '../learn.js';
 
@@ -49,7 +49,7 @@ function keyList() {
   for (const c of cmds) if (!out.some((o) => o.key === c.key)) out.push({ key: c.key, label: c.label });
   for (const c of w.custom) if (!out.some((o) => o.key === c.key)) out.push(c);
   const have = new Set(cmds.map((c) => c.key));
-  return out.map((o) => Object.assign(o, { learned: have.has(o.key) }));
+  return out.map((o) => Object.assign(o, { learned: have.has(o.key), auto: !have.has(o.key) && autoKey(d, o.key) }));
 }
 
 function canNext() {
@@ -87,12 +87,12 @@ function body() {
       <div class="field"><span class="flabel">Phòng</span><div class="chips">${rooms}
         <button type="button" class="pill" style="min-height:44px;padding:8px 18px" data-act="newroom">+ Thêm phòng</button></div></div>`;
   }
-  const keys = keyList(), n = keys.filter((k) => k.learned).length;
+  const keys = keyList(), n = keys.filter((k) => k.learned || k.auto).length, auto = keys.some((k) => k.auto);
   const sugg = (SUGGEST[w.type] || []).filter((k) => !keys.some((x) => x.key === k));
   return `<h2>Học lệnh từ điều khiển gốc</h2>
     <div class="howto"><div><span class="n">1</span><span>Hướng điều khiển gốc vào bộ thu IR, cách khoảng 5 cm.</span></div>
       <div><span class="n">2</span><span>Nhấn “Học” bên dưới, rồi bấm nút tương ứng trên điều khiển gốc 3 lần.</span></div>${w.type === 'ac' ? acHowto(device(w.deviceId)) : ''}</div>
-    <div class="rowhead"><b>Danh sách nút</b><span class="muted" style="font-size:14px">${n} / ${keys.length} nút đã học</span></div>
+    <div class="rowhead"><b>Danh sách nút</b><span class="muted" style="font-size:14px">${n} / ${keys.length} nút ${auto ? 'sẵn sàng' : 'đã học'}</span></div>
     <div class="keys">${keys.map(keyRow).join('')}</div>
     <form class="addkey" id="kform"><label for="newkey" class="sr">Tên nút mới</label>
       <input id="newkey" class="inp sm" type="text" maxlength="20" autocomplete="off" list="ksugg" placeholder="Thêm nút khác, VD: Hẹn giờ">
@@ -103,6 +103,12 @@ function body() {
 
 function keyRow(k) {
   const w = W(), st = w.status[k.key], learning = w.learning === k.key;
+  if (k.auto && !st) {                 // điều hòa đã nhận ra giao thức: nút này được dựng mã tự động, không cần học
+    return `<div class="keyrow auto" data-key="${esc(k.key)}">
+      <span class="kname">${esc(k.label)}</span>
+      <span class="kst ok">Tự dựng mã ${esc(device(w.deviceId).codec)} · không cần học</span>
+    </div>`;
+  }
   const text = st ? st.text : k.learned ? 'Đã học' : 'Chưa học';
   const cls = st ? st.cls : k.learned ? 'ok' : '';
   return `<div class="keyrow" data-key="${esc(k.key)}">
