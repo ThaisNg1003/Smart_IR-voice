@@ -265,9 +265,11 @@ def device_views(did=None):
         r['commands'] = cmds.get(r['id'], [])
         r['command_count'] = len(r['commands'])
         r['codec'] = None
+        r['cool_only'] = False
         if r['type'] == 'ac':                # điều hòa có giao thức đã biết: dựng mã theo trạng thái, không cần học thêm nút
             tpl = ac_codec.template_for(hub().device_keys(r['id']))
             r['codec'] = tpl.name if tpl else None
+            r['cool_only'] = hub().cool_only(r['id'])     # 1 chiều: không có chế độ Sưởi
     return rows
 
 
@@ -291,6 +293,8 @@ def devices_state(did):
         return err(404, 'not_found', 'Không tìm thấy thiết bị')
     try:
         patch = actions.validate_patch(body(), dev['type'])
+        if dev['type'] == 'ac' and 'mode' in patch and patch['mode'] not in hub().ac_modes(did):
+            raise actions.BadAction('%s là điều hòa 1 chiều, không có chế độ %s' % (dev['name'], actions.MODE_LABEL[patch['mode']]))
     except actions.BadAction as e:
         return err(400, 'state', str(e))
     st = hub().get_state(dev)
@@ -375,6 +379,8 @@ def _device_body(b, partial=False, current=None):
         out['room_id'] = b['room_id']
     if 'brand' in b:
         out['brand'] = (b.get('brand') or '').strip()[:24]
+    if 'cool_only' in b and not isinstance(b['cool_only'], bool):
+        return None, 'cool_only phải là true/false'
     room_id = out.get('room_id', current['room_id'] if current else None)
     if 'slave_id' in b:
         sid = b.get('slave_id') or None
@@ -402,6 +408,8 @@ def devices_create():
     did, _ = hub().db.run('INSERT INTO devices (room_id, type, name, brand, slave_id, created_at) VALUES (?, ?, ?, ?, ?, ?)',
                           (d['room_id'], d['type'], d['name'], d.get('brand', ''), d.get('slave_id'), now_ms()))
     hub().reset_state({'id': did, 'type': d['type']})
+    if d['type'] == 'ac' and body().get('cool_only'):
+        hub().set_cool_only(did, True)
     return jsonify(device_views(did)[0]), 201
 
 
@@ -422,12 +430,15 @@ def devices_update(did):
             return err(404, 'not_found', 'Không tìm thấy thiết bị')
         if d.get('type', cur['type']) != cur['type']:
             hub().reset_state({'id': did, 'type': d['type']})     # đổi loại: trạng thái cũ không còn nghĩa
+    if 'cool_only' in body():
+        hub().set_cool_only(did, body()['cool_only'] and d.get('type', cur['type']) == 'ac')
     return jsonify(device_views(did)[0])
 
 
 @bp.delete('/devices/<int:did>')
 def devices_delete(did):
     _, n = hub().db.run('DELETE FROM devices WHERE id = ?', (did,))
+    hub().set_cool_only(did, False)
     hub().db.run("DELETE FROM ui_order WHERE (kind = 'device' AND item_id = ?) OR "
                  "(kind = 'command' AND item_id NOT IN (SELECT id FROM commands))", (did,))
     return jsonify(ok=True) if n else err(404, 'not_found', 'Không tìm thấy thiết bị')

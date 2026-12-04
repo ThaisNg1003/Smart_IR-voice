@@ -85,3 +85,30 @@ def test_ac_action_sends_one_state_code(client, hub):
     h = client.get('/api/history').get_json()[0]
     assert (h['key'], h['label'], h['presses']) == (','.join(['ac_state'] * n), 'Tắt', n)
     assert act('temp', 21)['presses'] == 0                         # đã đúng trạng thái: không phát
+
+
+
+def test_cool_only_is_per_device(client, hub):
+    """Mặc định điều hòa 2 chiều: Sưởi chạy bình thường. Chỉ máy đánh dấu 1 chiều mới không nhận/không phát Sưởi
+    (máy 1 chiều nhận gói mang chế độ Sưởi thì bỏ qua cả gói, kể cả Bật/Tắt)."""
+    for did in (1, 4):
+        hub.db.run("UPDATE commands SET kind = 'raw', raw = ?, protocol = NULL, value = NULL, bits = NULL "
+                   "WHERE device_id = ? AND key = 'power'", (json.dumps(panasonic(ON_AUTO_25)), did))
+    sent = []
+    hub.deliver = lambda slave, ir: (sent.append(ir), ('ok', 5))[1]
+    act = lambda did, a, v: client.post('/api/devices/%d/action' % did, json={'action': a, 'value': v})  # noqa: E731
+    assert act(1, 'mode', 'heat').get_json()['state']['mode'] == 'heat'          # máy 2 chiều: không chặn
+    assert client.get('/api/devices/4').get_json()['cool_only'] is False
+    hub.save_state(4, dict(hub.get_state(hub.device_row(4)), mode='heat'))      # trạng thái Sưởi lưu từ trước
+    d = client.patch('/api/devices/4', json={'cool_only': True}).get_json()
+    assert d['cool_only'] is True
+    n = len(sent)
+    r = act(4, 'mode', 'heat')
+    assert r.status_code == 400 and '1 chiều' in r.get_json()['message'] and len(sent) == n
+    assert client.put('/api/devices/4/state', json={'mode': 'heat'}).status_code == 400
+    r = act(4, 'power', 'on').get_json()
+    assert r['state']['mode'] == 'cool' and ac_codec.detect(sent[-1]['data']).data[5] >> 4 == 3   # phát Làm mát
+    assert act(1, 'mode', 'heat').status_code == 200                              # máy kia vẫn có Sưởi
+    assert client.patch('/api/devices/4', json={'cool_only': False}).get_json()['cool_only'] is False
+    assert act(4, 'mode', 'heat').status_code == 200
+    assert client.patch('/api/devices/4', json={'cool_only': 'x'}).status_code == 400

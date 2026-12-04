@@ -214,7 +214,7 @@ function acPanel(st, d) {
   return `<div class="temp">${step('temp', -1, 'minus', 'Giảm nhiệt độ', 'r60', 24)}
       <div class="temp-val"><b>${st.temp}°C</b><span>Nhiệt độ đặt · ${C.temp_min}–${C.temp_max}°C</span></div>
       ${step('temp', 1, 'plus', 'Tăng nhiệt độ', 'r60', 24)}</div>
-    <div class="group"><span class="glabel">Chế độ</span><div class="g4">${C.modes.map((m) => opt('mode', m.id, m.label, st.mode === m.id)).join('')}</div></div>
+    <div class="group"><span class="glabel">Chế độ</span><div class="g4">${C.modes.filter((m) => !(d.cool_only && m.id === 'heat')).map((m) => opt('mode', m.id, m.label, st.mode === m.id)).join('')}</div></div>
     <div class="group"><span class="glabel">Tốc độ gió</span><div class="g4">${C.fans.map((f) => opt('fan', f.id, f.label, st.fan === f.id)).join('')}</div></div>${note}`;
 }
 

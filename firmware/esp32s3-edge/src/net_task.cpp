@@ -15,6 +15,27 @@
 
 static WebSocketsClient s_ws;
 
+// Các mạng Wi-Fi được thử lần lượt; mỗi mạng có địa chỉ Pi riêng (Pi mang IP khác ở mỗi mạng).
+struct WifiNet { const char* ssid; const char* pass; const char* host; };
+static const WifiNet NETS[] = {
+    {WIFI_SSID, WIFI_PASSWORD, WS_HOST},
+#ifdef WIFI_SSID2
+    {WIFI_SSID2, WIFI_PASSWORD2, WS_HOST2},
+#endif
+};
+static const int NNETS = sizeof(NETS) / sizeof(NETS[0]);
+#ifndef WIFI_FIRST
+#define WIFI_FIRST 0                      // mạng thử đầu tiên khi khởi động (chỉ số trong NETS)
+#endif
+static int s_net = WIFI_FIRST % NNETS;    // mạng đang thử / đang dùng
+static const uint32_t WIFI_TRY_MS = 15000; // quá 15 s chưa vào được thì thử mạng kế tiếp
+
+static void wifiBegin() {
+    WiFi.disconnect();
+    WiFi.begin(NETS[s_net].ssid, NETS[s_net].pass);
+    Serial.printf("[net] Dang ket noi Wi-Fi \"%s\" (mang %d/%d)...\n", NETS[s_net].ssid, s_net + 1, NNETS);
+}
+
 // Trạng thái phiên: true nếu START đã gửi thành công và kết nối chưa rớt.
 // Nếu rớt kết nối giữa chừng, phần âm thanh còn lại của lượt nói bị bỏ
 // (server không nhận được START nên không ghép nhầm vào lượt khác).
@@ -27,7 +48,7 @@ static void onWsEvent(WStype_t type, uint8_t* payload, size_t length) {
     switch (type) {
         case WStype_CONNECTED:
             g_stats.wsConnected = true;
-            Serial.printf("[net] WebSocket da ket noi ws://%s:%d%s\n", WS_HOST, WS_PORT, WS_PATH);
+            Serial.printf("[net] WebSocket da ket noi ws://%s:%d%s\n", NETS[s_net].host, WS_PORT, WS_PATH);
             break;
         case WStype_DISCONNECTED:
             if (g_stats.wsConnected) Serial.println("[net] WebSocket mat ket noi");
@@ -102,10 +123,11 @@ static void netTask(void*) {
     WiFi.mode(WIFI_STA);
     WiFi.setSleep(false);  // tắt modem-sleep: giảm độ trễ/jitter khi stream
     WiFi.setAutoReconnect(true);
-    WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
-    Serial.printf("[net] Dang ket noi Wi-Fi \"%s\"...\n", WIFI_SSID);
+    wifiBegin();
+    uint32_t tryStart = millis();
+    int wsNet = s_net;                    // mạng mà s_ws đang trỏ tới địa chỉ Pi của nó
 
-    s_ws.begin(WS_HOST, WS_PORT, WS_PATH);
+    s_ws.begin(NETS[s_net].host, WS_PORT, WS_PATH);
     s_ws.onEvent(onWsEvent);
     s_ws.setReconnectInterval(WS_RECONNECT_MS);
     s_ws.enableHeartbeat(WS_HEARTBEAT_MS, 3000, 2);
@@ -115,12 +137,23 @@ static void netTask(void*) {
         const bool wifiUp = WiFi.status() == WL_CONNECTED;
         if (wifiUp != wifiWasUp) {
             if (wifiUp) {
-                Serial.printf("[net] Wi-Fi OK, IP %s, RSSI %d dBm\n",
+                Serial.printf("[net] Wi-Fi OK \"%s\", IP %s, RSSI %d dBm\n", NETS[s_net].ssid,
                               WiFi.localIP().toString().c_str(), WiFi.RSSI());
+                if (wsNet != s_net) {             // vào mạng khác: Pi ở địa chỉ khác
+                    s_ws.disconnect();
+                    s_ws.begin(NETS[s_net].host, WS_PORT, WS_PATH);
+                    wsNet = s_net;
+                }
             } else {
                 Serial.println("[net] Mat Wi-Fi, dang ket noi lai...");
+                tryStart = millis();
             }
             wifiWasUp = wifiUp;
+        }
+        if (!wifiUp && NNETS > 1 && millis() - tryStart > WIFI_TRY_MS) {
+            s_net = (s_net + 1) % NNETS;
+            wifiBegin();
+            tryStart = millis();
         }
 
         // Chờ bản tin tối đa 2 ms, sau đó xử lý hết những gì đang có trong hàng đợi

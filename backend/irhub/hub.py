@@ -306,6 +306,14 @@ class Hub:
                 if len(label) == 1 and label in '0123456789':
                     cmds.setdefault('num_' + label, c)
         st = self.get_state(dev)
+        if dev['type'] == 'ac':
+            modes = self.ac_modes(dev['id'])
+            if action == 'mode' and value in actions.MODE_IDS and value not in modes:
+                raise actions.BadAction('%s là điều hòa 1 chiều, không có chế độ %s'
+                                        % (dev['name'], actions.MODE_LABEL[value]))
+            if st.get('mode') not in modes:  # trạng thái cũ mang chế độ máy không có → máy bỏ qua mọi mã sau đó
+                st = dict(st, mode=modes[0])
+                self.save_state(dev['id'], st)
         tpl = ac_codec.template_for(cmds) if dev['type'] == 'ac' else None
         p = actions.plan_state(st, action, value, power_on, force) if tpl else None
         if p is None:
@@ -317,6 +325,21 @@ class Hub:
         if p.label is None:                  # nút tự học: hiển thị bằng tên nút
             p.label = 'Nút “%s”' % cmds[p.steps[0][0]]['label']
         return self._run(dev, cmds, st, p, source, text, slave_id) + (p,)
+
+    # Điều hòa 1 chiều (chỉ làm mát): mã điều hòa mang CẢ trạng thái, máy 1 chiều nhận gói có chế độ Sưởi thì bỏ qua
+    # cả gói (kể cả Bật/Tắt) → với máy đánh dấu 1 chiều, không nhận lệnh Sưởi và không bao giờ phát chế độ Sưởi.
+    # Mặc định điều hòa 2 chiều (đủ chế độ). Lưu ở settings 'ac_cool_only.<id>' để khỏi đổi cấu trúc CSDL.
+    def cool_only(self, device_id):
+        return self.db.get_setting('ac_cool_only.%d' % device_id) == '1'
+
+    def set_cool_only(self, device_id, on):
+        if on:
+            self.db.set_setting('ac_cool_only.%d' % device_id, '1')
+        else:
+            self.db.run('DELETE FROM settings WHERE key = ?', ('ac_cool_only.%d' % device_id,))
+
+    def ac_modes(self, device_id):
+        return [m for m in actions.MODE_IDS if not (m == 'heat' and self.cool_only(device_id))]
 
     def state_coded(self, dev):
         """Điều hòa phát mã mang cả trạng thái (phát lại bao nhiêu lần cũng không đổi kết quả)."""

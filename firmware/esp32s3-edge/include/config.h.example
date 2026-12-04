@@ -10,6 +10,13 @@
 
 // ------------------------ WebSocket server (Raspberry Pi) --------------------
 #define WS_HOST          "192.168.1.100"   // IP của Raspberry Pi
+
+// Tùy chọn: mạng thứ hai, thử khi không vào được mạng thứ nhất (Pi có IP riêng ở mạng đó)
+// #define WIFI_SSID2       ""
+// #define WIFI_PASSWORD2   ""
+// #define WS_HOST2         ""
+// #define WIFI_FIRST       0                 // 1 = thử mạng thứ hai trước
+
 #define WS_PORT          8765
 #define WS_PATH          "/"
 #define WS_RECONNECT_MS  2000              // thời gian chờ giữa các lần kết nối lại

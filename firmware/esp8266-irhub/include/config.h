@@ -1,9 +1,13 @@
 // Cấu hình phần cứng bộ phát. Wi-Fi và MQTT nằm trong secrets.h (không đưa lên git).
 #pragma once
 
-#define FW_VERSION "2.0.0"
+#define FW_VERSION "2.2.0"
 
-// Chân tín hiệu của module phát: D2 = GPIO4 (không phải chân khởi động; tránh D3, D4, D8).
+// Chân tín hiệu của module phát (GPIO4 trên cả hai loại chip):
+//   ESP8266 NodeMCU: D2 = GPIO4 (không phải chân khởi động; tránh D3, D4, D8).
+//   ESP32-S3 DevKitC: chân in "4" = GPIO4 (tránh 0, 3, 45, 46: chân khởi động; 19, 20: USB; 26–37: flash/PSRAM).
+// GPIO của cả ESP8266 lẫn ESP32-S3 chỉ chịu 3,3 V. Module cấp 5 V thì chân tín hiệu của module KHÔNG được kéo lên 5 V
+// (đo SND khi chưa nối: phải ≤ 3,3 V), nếu không phải qua transistor/chuyển mức. Đã hỏng một bo NodeMCU vì lỗi này.
 #define IR_PIN 4
 
 // true  = ESP8266 tự tạo sóng mang 38 kHz (module chỉ có LED IR / transistor: module 360°, KY-005, chân DAT/S/SND).

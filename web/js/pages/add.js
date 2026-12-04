@@ -17,14 +17,21 @@ const acHowto = (d) => (d && d.codec
 
 let el = null;
 
+// Điều hòa 1 chiều không có chế độ Sưởi: máy nhận gói mã mang chế độ Sưởi thì bỏ qua cả gói (kể cả Bật/Tắt).
+const acKind = (w) => {
+  const pill = (v, label) => `<button type="button" class="pill" style="min-height:44px;padding:8px 18px" data-act="coolonly" data-v="${v}" aria-pressed="${w.coolOnly === (v === '1')}">${label}</button>`;
+  return `<div class="field"><span class="flabel">Loại điều hòa</span><div class="chips">${pill('0', '2 chiều (có sưởi)')}${pill('1', '1 chiều (chỉ làm mát)')}</div>
+    <span class="hint">Máy 1 chiều sẽ ẩn chế độ Sưởi: lỡ phát mã Sưởi thì máy bỏ qua cả lệnh Bật/Tắt sau đó.</span></div>`;
+};
+
 function fresh() {
   return { step: 1, type: null, name: '', roomId: S.rooms[0] ? S.rooms[0].id : null, deviceId: null, editing: false,
-    created: false, custom: [], status: {}, learning: null, err: '', from: '' };
+    created: false, custom: [], status: {}, learning: null, err: '', from: '', coolOnly: false };
 }
 
 /** Mở trình ở chế độ sửa một thiết bị đã có */
 export function startEdit(d) {
-  S.add = Object.assign(fresh(), { step: 2, type: d.type, name: d.name, roomId: d.room_id, deviceId: d.id, editing: true, from: '#cai-dat' });
+  S.add = Object.assign(fresh(), { step: 2, type: d.type, name: d.name, roomId: d.room_id, deviceId: d.id, editing: true, from: '#cai-dat', coolOnly: !!d.cool_only });
   location.hash = '#them-thiet-bi';
 }
 
@@ -85,7 +92,7 @@ function body() {
         <span class="hint">Đặt tên dễ gọi — bạn sẽ dùng tên này khi ra lệnh bằng giọng nói.</span>
         <span class="err" id="nerr" role="alert">${esc(w.err)}</span></div>
       <div class="field"><span class="flabel">Phòng</span><div class="chips">${rooms}
-        <button type="button" class="pill" style="min-height:44px;padding:8px 18px" data-act="newroom">+ Thêm phòng</button></div></div>`;
+        <button type="button" class="pill" style="min-height:44px;padding:8px 18px" data-act="newroom">+ Thêm phòng</button></div></div>${w.type === 'ac' ? acKind(w) : ''}`;
   }
   const keys = keyList(), n = keys.filter((k) => k.learned || k.auto).length, auto = keys.some((k) => k.auto);
   const sugg = (SUGGEST[w.type] || []).filter((k) => !keys.some((x) => x.key === k));
@@ -131,6 +138,7 @@ async function onClick(e) {
   const w = W(), act = b.dataset.act;
   if (act === 'type') { w.type = b.dataset.type; paint(); }
   else if (act === 'room') { w.roomId = +b.dataset.id; paint(); }
+  else if (act === 'coolonly') { w.coolOnly = b.dataset.v === '1'; paint(); }
   else if (act === 'newroom') newRoom();
   else if (act === 'learn') learn(b.dataset.key, b.dataset.label);
   else if (act === 'next') next();
@@ -154,6 +162,7 @@ async function next() {
   if (w.step === 1) { w.step = 2; return paint(); }
   if (w.step === 2) {
     const body = { name: w.name.trim(), type: w.type, room_id: w.roomId };
+    if (w.type === 'ac') body.cool_only = w.coolOnly;
     try {
       const d = w.deviceId ? await api('PATCH', `/api/devices/${w.deviceId}`, body) : await api('POST', '/api/devices', body);
       if (!w.deviceId) { w.deviceId = d.id; w.created = !w.editing; }

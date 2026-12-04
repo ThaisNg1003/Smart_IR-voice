@@ -1,4 +1,6 @@
-// Bộ phát IR ESP8266 cho irhub: CHỈ PHÁT. Luồng lệnh: giao diện web → Pi 4 (irhub) → MQTT → ESP8266 → LED IR.
+// Bộ phát IR cho irhub: CHỈ PHÁT. Luồng lệnh: giao diện web → Pi 4 (irhub) → MQTT → ESP → LED IR.
+// Chạy được trên ESP8266 (NodeMCU, env nodemcuv2) và ESP32-S3 (env esp32s3, "ESP8266 FAKE"): cùng giao kèo MQTT,
+// backend không phân biệt hai loại.
 // Giao kèo MQTT: docs/giao-tiep-thiet-bi.md mục 1.
 //   irhub/slave/<id>/status   ESP → Pi, retained, mỗi 30 s; LWT {"online":false}
 //   irhub/slave/<id>/cmd      Pi → ESP: {"req","type":"protocol","protocol","value","bits"} | {"req","type":"raw","freq","data":[…]}
@@ -7,7 +9,11 @@
 // Wi-Fi và MQTT trong include/secrets.h. Cấp nguồn là tự vào Wi-Fi, tự nối MQTT, tự nối lại khi mất kết nối.
 // Nạp lại qua Wi-Fi (OTA): IRHUB_OTA_PASS=<MQTT_PASS> pio run -e ota -t upload --upload-port <IP của ESP>
 #include <Arduino.h>
+#if defined(ESP8266)
 #include <ESP8266WiFi.h>
+#else
+#include <WiFi.h>
+#endif
 #include <ArduinoOTA.h>
 #include <PubSubClient.h>
 #include <ArduinoJson.h>
@@ -17,6 +23,20 @@
 #include "config.h"
 #if __has_include("secrets.h")
 #include "secrets.h"
+
+// Các mạng Wi-Fi được thử lần lượt; mỗi mạng có địa chỉ Pi (MQTT) riêng vì Pi mang IP khác ở mỗi mạng.
+struct WifiNet { const char* ssid; const char* pass; const char* mqttHost; };
+const WifiNet NETS[] = {
+  {WIFI_SSID, WIFI_PASS, MQTT_HOST},
+#ifdef WIFI_SSID2
+  {WIFI_SSID2, WIFI_PASS2, MQTT_HOST2},
+#endif
+};
+const int NNETS = sizeof(NETS) / sizeof(NETS[0]);
+#ifndef WIFI_FIRST
+#define WIFI_FIRST 0                                // mạng thử đầu tiên khi khởi động (chỉ số trong NETS)
+#endif
+int netIdx = WIFI_FIRST % NNETS;                    // mạng đang thử / đang dùng
 #else
 #error "Chưa có include/secrets.h: chép từ secrets.h.example rồi điền Wi-Fi, MQTT"
 #endif
@@ -29,6 +49,26 @@ String id, tStatus, tCmd, tAck, tIdentify;
 static uint16_t rawBuf[MAX_RAW];
 unsigned long lastStatus = 0, lastTry = 0, blinkUntil = 0, lastBlink = 0, wifiLostAt = 0, lastScan = 0;
 bool wifiUp = false, otaStarted = false;
+
+// Đèn báo: NodeMCU có LED xanh ở GPIO2 (sáng ở mức thấp). ESP32-S3 DevKitC chỉ có LED RGB (WS2812) nên dùng
+// neopixelWrite; board không có LED thì bỏ qua.
+bool ledState = false;
+void ledSet(bool on) {
+  ledState = on;
+#if defined(ESP8266)
+  digitalWrite(LED_BUILTIN, on ? LOW : HIGH);
+#elif defined(RGB_BUILTIN)
+  neopixelWrite(RGB_BUILTIN, 0, 0, on ? RGB_BRIGHTNESS / 4 : 0);
+#endif
+}
+void ledInit() {
+#if defined(ESP8266)
+  pinMode(LED_BUILTIN, OUTPUT);
+#endif
+  ledSet(false);
+}
+void ledOff() { ledSet(false); }
+void ledToggle() { ledSet(!ledState); }
 
 void publishStatus() {
   JsonDocument d;
@@ -102,7 +142,7 @@ void onMessage(char* topic, byte* payload, unsigned int len) {
   const char* err;
   if (!strcmp(type, "test")) {
     // Chẩn đoán module phát (backend không gửi lệnh này). mode: mod | nomod | inv | invnomod → mã NEC 0x7E81AA55
-    // (có/không sóng mang, thường/đảo mức); on | on_inv → giữ chân D2 ở mức kích 3 s để soi camera điện thoại.
+    // (có/không sóng mang, thường/đảo mức); on | on_inv → giữ chân IR ở mức kích 3 s để soi camera điện thoại.
     const char* m = d["mode"] | "mod";
     if (!strncmp(m, "on", 2)) {
       digitalWrite(IR_PIN, strcmp(m, "on_inv") ? HIGH : LOW);
@@ -112,7 +152,7 @@ void onMessage(char* topic, byte* payload, unsigned int len) {
       tx.begin();
       tx.sendNEC(tx.encodeNEC(0x7E, 0x55), 32);
     }
-    irsend.begin();                                 // trả chân D2 về mức nghỉ của cấu hình chính
+    irsend.begin();                                 // trả chân IR về mức nghỉ của cấu hình chính
     err = nullptr;
   } else {
     err = !strcmp(type, "protocol") ? sendProtocol(d) : !strcmp(type, "raw") ? sendRawCmd(d) : "bad_payload";
@@ -122,7 +162,7 @@ void onMessage(char* topic, byte* payload, unsigned int len) {
 }
 
 void connectMqtt() {
-  Serial.printf("[mqtt] ket noi %s:%d ...\n", MQTT_HOST, MQTT_PORT);
+  Serial.printf("[mqtt] ket noi %s:%d ...\n", NETS[netIdx].mqttHost, MQTT_PORT);
   if (mqtt.connect(id.c_str(), MQTT_USER, MQTT_PASS, tStatus.c_str(), 1, true, "{\"online\":false}")) {
     mqtt.subscribe(tCmd.c_str(), 1);
     mqtt.subscribe(tIdentify.c_str(), 0);
@@ -136,22 +176,31 @@ void connectMqtt() {
 // Không vào được Wi-Fi: in các mạng 2,4 GHz nhìn thấy để biết sai tên hay sai mật khẩu.
 void scanReport() {
   int n = WiFi.scanNetworks();
-  Serial.printf("[wifi] khong vao duoc \"%s\" (trang thai %d). Thay %d mang:\n", WIFI_SSID, WiFi.status(), n);
+  Serial.printf("[wifi] khong vao duoc \"%s\" (trang thai %d). Thay %d mang:\n", NETS[netIdx].ssid, WiFi.status(), n);
   for (int i = 0; i < n && i < 15; i++)
     Serial.printf("[wifi]   \"%s\" RSSI %d kenh %d%s\n", WiFi.SSID(i).c_str(), WiFi.RSSI(i), WiFi.channel(i),
-                  WiFi.SSID(i) == WIFI_SSID ? "  <- dung ten" : "");
+                  WiFi.SSID(i) == NETS[netIdx].ssid ? "  <- dung ten" : "");
   WiFi.scanDelete();
+}
+
+void wifiBegin() {
+  WiFi.begin(NETS[netIdx].ssid, NETS[netIdx].pass);
+  Serial.printf("[wifi] ket noi \"%s\" (mang %d/%d) ...\n", NETS[netIdx].ssid, netIdx + 1, NNETS);
 }
 
 void setup() {
   Serial.begin(115200);
   delay(100);
-  pinMode(LED_BUILTIN, OUTPUT);
-  digitalWrite(LED_BUILTIN, HIGH);                  // đèn trên NodeMCU sáng ở mức thấp
+  ledInit();
   irsend.begin();
 
   char buf[16];
+#if defined(ESP8266)
   snprintf(buf, sizeof(buf), "esp-%06x", ESP.getChipId());
+#else
+  uint64_t mac = ESP.getEfuseMac();                 // 3 byte cuối MAC, giống ESP.getChipId() của ESP8266
+  snprintf(buf, sizeof(buf), "esp-%02x%02x%02x", (uint8_t)(mac >> 24), (uint8_t)(mac >> 32), (uint8_t)(mac >> 40));
+#endif
   id = buf;
   String base = "irhub/slave/" + id;
   tStatus = base + "/status";
@@ -162,14 +211,17 @@ void setup() {
                 IR_MODULATION ? "38 kHz do ESP tao" : "do module tao");
 
   WiFi.persistent(false);                           // Wi-Fi lấy từ firmware, không ghi flash mỗi lần khởi động
+#if defined(ESP8266)
   WiFi.mode(WIFI_STA);
   WiFi.hostname(id);
+#else
+  WiFi.setHostname(id.c_str());                     // ESP32: đặt trước khi bật Wi-Fi
+  WiFi.mode(WIFI_STA);
+#endif
   WiFi.setAutoReconnect(true);
-  WiFi.begin(WIFI_SSID, WIFI_PASS);
+  wifiBegin();
   wifiLostAt = millis();
-  Serial.printf("[wifi] ket noi \"%s\" ...\n", WIFI_SSID);
 
-  mqtt.setServer(MQTT_HOST, MQTT_PORT);
   mqtt.setBufferSize(8192);                         // lệnh RAW dài (mặc định chỉ 256 byte)
   mqtt.setKeepAlive(30);
   mqtt.setCallback(onMessage);
@@ -179,19 +231,22 @@ void loop() {
   unsigned long now = millis();
   if (WiFi.status() != WL_CONNECTED) {
     if (wifiUp) { wifiUp = false; wifiLostAt = now; Serial.println("[wifi] mat ket noi, dang thu lai"); }
-    if (now - lastBlink > 150) { lastBlink = now; digitalWrite(LED_BUILTIN, !digitalRead(LED_BUILTIN)); }   // nháy nhanh
-    if (now - wifiLostAt > 20000 && now - lastScan > 60000) {   // quá 20 s: báo các mạng nhìn thấy, mỗi phút một lần
-      lastScan = now;
-      scanReport();
-      WiFi.begin(WIFI_SSID, WIFI_PASS);
+    if (now - lastBlink > 150) { lastBlink = now; ledToggle(); }   // nháy nhanh
+    if (now - wifiLostAt > 15000) {                 // quá 15 s chưa vào được: thử mạng kế tiếp
+      if (now - lastScan > 60000) { lastScan = now; scanReport(); }   // báo các mạng nhìn thấy, mỗi phút một lần
+      netIdx = (netIdx + 1) % NNETS;
+      wifiLostAt = now;
+      wifiBegin();
     }
     delay(10);
     return;
   }
   if (!wifiUp) {
     wifiUp = true;
-    digitalWrite(LED_BUILTIN, HIGH);
-    Serial.printf("[wifi] da ket noi, IP %s, RSSI %d dBm\n", WiFi.localIP().toString().c_str(), WiFi.RSSI());
+    ledOff();
+    Serial.printf("[wifi] da ket noi \"%s\", IP %s, RSSI %d dBm\n", NETS[netIdx].ssid, WiFi.localIP().toString().c_str(), WiFi.RSSI());
+    mqtt.disconnect();
+    mqtt.setServer(NETS[netIdx].mqttHost, MQTT_PORT);  // Pi ở mạng này
     if (!otaStarted) {
       ArduinoOTA.setHostname(id.c_str());
       ArduinoOTA.setPassword(MQTT_PASS);
@@ -209,10 +264,10 @@ void loop() {
     if (now - lastStatus > STATUS_EVERY_MS) publishStatus();
   }
   if (blinkUntil && (long)(blinkUntil - now) > 0) {
-    if (now - lastBlink > 250) { lastBlink = now; digitalWrite(LED_BUILTIN, !digitalRead(LED_BUILTIN)); }
+    if (now - lastBlink > 250) { lastBlink = now; ledToggle(); }
   } else if (blinkUntil) {
     blinkUntil = 0;
-    digitalWrite(LED_BUILTIN, HIGH);
+    ledOff();
   }
   delay(2);
 }
